@@ -80,7 +80,8 @@ def fact_checks(claim, api_key, n=3):
 class ClaimCheckPipeline:
     def __init__(self):
         self.retriever = Retriever(hybrid=True)                       # V2.1 search, no reranker
-        self.checker = Checker(os.environ["CHECKER_MODEL"])           # V3
+        # V3; online the half-size bfloat16 version can be used to fit the free host's memory (CHECKER_BF16=1)
+        self.checker = Checker(os.environ["CHECKER_MODEL"], bf16=os.environ.get("CHECKER_BF16") == "1")
         self.rule = {"rule": "A", "threshold": 0.95}                  # V3.1 default
         if RULE_FILE.exists():
             self.rule = json.loads(RULE_FILE.read_text())

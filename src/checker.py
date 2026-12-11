@@ -6,6 +6,7 @@ results/v2_hybrid_predictions.jsonl), so the ONLY difference from V2.1 is who ju
 the LLM (V2.1) or our own trained model (V3). No API calls, so no daily limit.
 
 Run:  python src/checker.py
+      Half size (as in the online app): python src/checker.py --bf16 --out results/v3_bf16_predictions.jsonl
       Dev set: python src/checker.py --data data/fever_dev.jsonl --evidence results/dev_v2_hybrid_predictions.jsonl --out results/dev_v3_predictions.jsonl
 Then: python src/evaluate.py results/v3_predictions.jsonl --name V3-checker
 """
@@ -33,10 +34,17 @@ def evidence_text(evidence):
 
 
 class Checker:
-    def __init__(self, model_id):
-        print(f"Loading checker: {model_id}")
+    def __init__(self, model_id, bf16=False):
+        """
+        bf16=True stores the weights as 16-bit 'bfloat16' numbers instead of 32-bit ones: half the memory,
+        for the free online app. (We tried 8-bit int quantisation first: it broke the model, which then
+        answered SUPPORTS for every claim, so it is not used.)
+        """
+        print(f"Loading checker: {model_id}{' (bfloat16)' if bf16 else ''}")
         self.tokenizer = AutoTokenizer.from_pretrained(model_id)
-        self.model = AutoModelForSequenceClassification.from_pretrained(model_id).eval()
+        self.model = AutoModelForSequenceClassification.from_pretrained(model_id).float().eval()
+        if bf16:
+            self.model = self.model.to(torch.bfloat16)
         self.labels = self.model.config.id2label
 
     def predict(self, claims, evidence_texts):
@@ -44,7 +52,7 @@ class Checker:
         enc = self.tokenizer(claims, evidence_texts, truncation="only_second", max_length=MAX_LEN,
                              padding=True, return_tensors="pt")
         with torch.no_grad():
-            probs = torch.softmax(self.model(**enc).logits, dim=-1).tolist()
+            probs = torch.softmax(self.model(**enc).logits.float(), dim=-1).tolist()
         results = []
         for p in probs:
             best = max(range(len(p)), key=lambda i: p[i])
@@ -60,13 +68,14 @@ def main():
                         help="predictions file whose saved evidence we reuse")
     parser.add_argument("--out", default="results/v3_predictions.jsonl")
     parser.add_argument("--data", default="data/fever_test.jsonl", help="claims file (default: the exam)")
+    parser.add_argument("--bf16", action="store_true", help="use the half-size bfloat16 version (as the online app does)")
     args = parser.parse_args()
     if not args.model:
         raise SystemExit("Set CHECKER_MODEL in .env or pass --model your-username/claimcheck-deberta-v3-fever")
 
     claims = {json.loads(l)["id"]: json.loads(l)["claim"] for l in open(ROOT / args.data, encoding="utf-8")}
     rows = [json.loads(l) for l in open(ROOT / args.evidence, encoding="utf-8")]
-    checker = Checker(args.model)
+    checker = Checker(args.model, bf16=args.bf16)
 
     out_path = ROOT / args.out
     with open(out_path, "w", encoding="utf-8") as out:
