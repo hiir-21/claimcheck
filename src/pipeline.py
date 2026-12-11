@@ -34,7 +34,9 @@ against an encyclopedia such as Wikipedia.
 Rules:
 - One fact per claim. Replace pronouns ("he", "it") with the names they refer to.
 - Keep each claim short and close to the user's wording.
-- Skip opinions, predictions, questions and greetings.
+- Skip anything that is not a checkable statement of fact:
+  questions ("Will it rain tomorrow?"), opinions and personal views ("I think...", "X is the best...",
+  "X is easier than Y"), predictions, wishes, commands and greetings.
 - At most 5 claims.
 
 Return ONLY a JSON list of strings, for example ["Claim one.", "Claim two."].
@@ -88,10 +90,9 @@ class ClaimCheckPipeline:
         self.factcheck_key = os.environ.get("FACTCHECK_API_KEY", "")
 
     def split(self, text):
-        text = text.strip()
-        if len(text.split()) <= 12 and text.count(".") <= 1:          # already a single short claim
-            return [text]
-        return parse_claims(ask(SPLIT_PROMPT, text), text)
+        # Every input goes through the LLM, even a single short sentence: this step is also what
+        # filters out opinions and questions, which can't be fact-checked.
+        return parse_claims(ask(SPLIT_PROMPT, text.strip()), text.strip())
 
     def check(self, claim):
         evidence = self.retriever.get_evidence(claim)

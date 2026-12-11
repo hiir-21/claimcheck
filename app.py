@@ -223,10 +223,18 @@ def judges(r):
             f'<p class="cc-judge-note">{esc(explain(r))}</p>')
 
 
+def readable(sentence):
+    """Hide sentence fragments (e.g. '25 December 1642] - 31 March 1727 [O.S.') from the display."""
+    letters = sum(ch.isalpha() for ch in sentence)
+    return (len(sentence.split()) >= 5 and letters / max(len(sentence), 1) > 0.6
+            and sentence.count("[") == sentence.count("]") and sentence.count("(") == sentence.count(")"))
+
+
 def result_panel(i, r):
     cls, color, label, tag = VERDICTS[r["verdict"]]
+    shown = [ev for ev in r["evidence"] if readable(ev["sentence"])][:3] or r["evidence"][:3]
     quotes = "".join(f'<p class="cc-q">{esc(ev["sentence"])}<a href="{esc(ev["url"])}" target="_blank" '
-                     f'rel="noopener">wikipedia / {esc(ev["title"])}</a></p>' for ev in r["evidence"][:3])
+                     f'rel="noopener">wikipedia / {esc(ev["title"])}</a></p>' for ev in shown)
     if not quotes:
         quotes = '<p class="cc-none">No relevant Wikipedia article was found for this claim.</p>'
     fcs = "".join(f'<p class="cc-fc"><b>{esc(fc["publisher"])}</b> rated a similar claim as '
